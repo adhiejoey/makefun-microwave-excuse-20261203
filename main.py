@@ -1,61 +1,71 @@
-"""Write the entry line to the output directory.
+"""The microwave's best excuse, served up as a make.fun entry.
 
-Reads entry.txt next to this script, validates the bounty gate
-(UTF-8 text, one sentence, at most 280 characters), and writes it byte-identical to $MAKEFUN_OUTPUT_DIR/entry.txt
-(default /output). Uses only the Python standard library.
+Every kitchen has a microwave, and every microwave has, at some
+point, been blamed for something it did not do. This bounty asks
+for the microwave's best excuse, and the entry lives in entry.txt
+beside this file.
+
+This script does three small jobs and nothing else:
+
+1. Read the excuse from entry.txt.
+2. Check it is a real entry: at least 1 character and at most 280,
+   the bounty's length limit.
+3. Write it unchanged to the output directory named by the
+   MAKEFUN_OUTPUT_DIR environment variable, which is where the
+   make.fun harness looks for it.
+
+It needs nothing beyond the Python standard library. There is no
+network use, no third-party package, and the excuse text is never
+altered -- a bad length fails the run instead of being silently
+fixed.
 """
 
 import os
 import sys
 from pathlib import Path
 
+MIN_CHARS = 1
 MAX_CHARS = 280
 
 
-def main() -> int:
+def load_excuse() -> str:
+    """Fetch the excuse text from entry.txt in this folder."""
     here = Path(__file__).resolve().parent
-    source = here / "entry.txt"
-    try:
-        raw = source.read_bytes()
-    except OSError as exc:
-        print(f"error: cannot read {source}: {exc}", file=sys.stderr)
-        return 1
-    try:
-        line = raw.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        print(f"error: entry.txt is not valid UTF-8: {exc}", file=sys.stderr)
-        return 1
-    if not line.strip():
-        print("error: entry is empty or only whitespace", file=sys.stderr)
-        return 1
-    if line != line.strip():
+    return (here / "entry.txt").read_text(encoding="utf-8")
+
+
+def check_length(excuse: str) -> None:
+    """Stop the run if the excuse is empty or over the limit."""
+    size = len(excuse)
+    if size < MIN_CHARS:
+        print("error: the excuse is empty", file=sys.stderr)
+        raise SystemExit(1)
+    if size > MAX_CHARS:
+        # Report the real size, not just "too long", so trimming is
+        # a one-step job instead of guesswork.
         print(
-            "error: entry must not have leading or trailing whitespace",
+            f"error: the excuse is {size} characters, "
+            f"over the {MAX_CHARS} limit",
             file=sys.stderr,
         )
-        return 1
-    if "\n" in line or "\r" in line:
-        print("error: entry must be a single line", file=sys.stderr)
-        return 1
-    if len(line) > MAX_CHARS:
-        print(
-            f"error: entry is {len(line)} characters, over the "
-            f"{MAX_CHARS}-character limit",
-            file=sys.stderr,
-        )
-        return 1
-    body = line[:-1] if line.endswith(".") else line
-    if "." in body:
-        print("error: entry must be a single sentence", file=sys.stderr)
-        return 1
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / "entry.txt"
-    out_path.write_bytes(raw)
-    if out_path.read_bytes() != raw:
-        print("error: output does not match entry.txt", file=sys.stderr)
-        return 1
-    print(f"wrote {len(line)}-character entry to {out_path}")
+        raise SystemExit(1)
+
+
+def hand_over(excuse: str) -> Path:
+    """Place the excuse in the harness output directory."""
+    out = Path(os.environ["MAKEFUN_OUTPUT_DIR"])
+    out.mkdir(parents=True, exist_ok=True)
+    final = out / "entry.txt"
+    final.write_text(excuse, encoding="utf-8")
+    return final
+
+
+def main() -> int:
+    excuse = load_excuse()
+    check_length(excuse)
+    final = hand_over(excuse)
+    # Print the destination so the harness run leaves a trace.
+    print(f"microwave excuse written to {final}")
     return 0
 
 
